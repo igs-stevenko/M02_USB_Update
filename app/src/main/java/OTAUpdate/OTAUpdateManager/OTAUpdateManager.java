@@ -99,19 +99,25 @@ public class OTAUpdateManager {
                 Log.e(TAGS, "Failed to calculate MD5 of decrypted file");
                 return OTAVarDefine.DECRYPTFILE_FAILED;
             }
-            String expectedMd5 = mUpdateMethod.readExpectedMd5(EnvVar.DOWNLOAD_PATH + EnvVar.PF_FILE);
-            if (expectedMd5 == null) {
-                Log.e(TAGS, "Failed to read expected MD5 from PF.txt");
-                return OTAVarDefine.DECRYPTFILE_FAILED;
-            }
+            /* 讀取PF檔：若PF.txt不存在，為兼容舊版本則跳過此MD5檢查 */
+            String pfFilePath = EnvVar.DOWNLOAD_PATH + EnvVar.PF_FILE;
+            if (!new java.io.File(pfFilePath).exists()) {
+                Log.w(TAGS, "PF.txt not found, skip plaintext MD5 verification for backward compatibility");
+            } else {
+                String expectedMd5 = mUpdateMethod.readExpectedMd5(pfFilePath);
+                if (expectedMd5 == null) {
+                    Log.e(TAGS, "Failed to read expected MD5 from PF.txt");
+                    return OTAVarDefine.DECRYPTFILE_FAILED;
+                }
 
-            /* 比對兩個內容是否相同 */
-            Log.d(TAGS, "Calculated MD5: " + calcMd5);
-            Log.d(TAGS, "Expected MD5:   " + expectedMd5);
+                /* 比對兩個內容是否相同 */
+                Log.d(TAGS, "Calculated MD5: " + calcMd5);
+                Log.d(TAGS, "Expected MD5:   " + expectedMd5);
 
-            if (!calcMd5.equalsIgnoreCase(expectedMd5)) {
-                Log.e(TAGS, "MD5 mismatch! Decryption verification failed.");
-                return OTAVarDefine.DECRYPTFILE_FAILED;
+                if (!calcMd5.equalsIgnoreCase(expectedMd5)) {
+                    Log.e(TAGS, "MD5 mismatch! Decryption verification failed.");
+                    return OTAVarDefine.DECRYPTFILE_FAILED;
+                }
             }
 
             OTAVar.UpdateStatus = OTAVarDefine.UNZIPFILE;

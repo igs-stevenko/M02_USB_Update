@@ -21,6 +21,10 @@ public class USBCheck {
         EnvVar.USB_INFO_PF_FILE_PATH = FindFileInUSB(EnvVar.PF_FILE);
         Log.d(TAGS, "USB_INFO_PF_FILE_PATH = " + EnvVar.USB_INFO_PF_FILE_PATH);
 
+        /*檢查OTA歷史紀錄檔在不在 (選配，不存在不影響更新)*/
+        EnvVar.USB_OTA_HISTORY_ENC_FILE_PATH = FindFileInUSB(EnvVar.OTA_HISTORY_ENC_FILE);
+        Log.d(TAGS, "USB_OTA_HISTORY_ENC_FILE_PATH = " + EnvVar.USB_OTA_HISTORY_ENC_FILE_PATH);
+
         EnvVar.USB_ENC_GAME_FILE_PATH = FindFileInUSB(EnvVar.ENC_GAME_FILE);
         EnvVar.USB_INFO_GAME_FILE_PATH = FindFileInUSB(EnvVar.INFO_GAME_FILE);
         if(EnvVar.USB_ENC_GAME_FILE_PATH.equals("") || EnvVar.USB_INFO_GAME_FILE_PATH.equals("")) {

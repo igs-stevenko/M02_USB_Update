@@ -45,7 +45,7 @@ public class MainActivity extends AppCompatActivity {
 
         init();
 
-        VersionText.setText("V3.0");
+        VersionText.setText("V3.1");
 
         ViewCtrl.ProgressShow();
         new UpdateThread(this).Start();

@@ -28,6 +28,8 @@ public class EnvVar {
 
 
     private static final String AES_KEY_FILE = "/system/bin/aes_key.bin";
+    private static final String DEFAULT_KEY = "f2a8b0e7c9d34105";
+    private static final String DEFAULT_IV = "7f3e9d0a1b5c8e2f";
     private static String Key = null;
     private static String Iv = null;
     private static boolean keyLoaded = false;
@@ -50,7 +52,9 @@ public class EnvVar {
         keyLoaded = true;
         java.io.File file = new java.io.File(AES_KEY_FILE);
         if (!file.exists() || !file.canRead()) {
-            android.util.Log.e("GlobalVar", "AES key file not found or not readable: " + AES_KEY_FILE);
+            android.util.Log.e("GlobalVar", "AES key file not found or not readable: " + AES_KEY_FILE + ", using default key/iv");
+            Key = DEFAULT_KEY;
+            Iv = DEFAULT_IV;
             return;
         }
         try (FileInputStream fis = new FileInputStream(file)) {
@@ -60,10 +64,14 @@ public class EnvVar {
                 Key = new String(data, 0, 16, "UTF-8");
                 Iv = new String(data, 16, 16, "UTF-8");
             } else {
-                android.util.Log.e("GlobalVar", "AES key file too short: " + bytesRead + " bytes");
+                android.util.Log.e("GlobalVar", "AES key file too short: " + bytesRead + " bytes, using default key/iv");
+                Key = DEFAULT_KEY;
+                Iv = DEFAULT_IV;
             }
         } catch (IOException e) {
-            android.util.Log.e("GlobalVar", "Failed to read AES key file", e);
+            android.util.Log.e("GlobalVar", "Failed to read AES key file, using default key/iv", e);
+            Key = DEFAULT_KEY;
+            Iv = DEFAULT_IV;
         }
     }
 
@@ -78,6 +86,14 @@ public class EnvVar {
 
     public static String USB_ENC_SYSTEM_FILE_PATH;
     public static String USB_INFO_SYSTEM_FILE_PATH;
+
+    /* OTA歷史紀錄檔 (選配)：USB碟內有 ota_history_enc.zip 時，解密解壓後複製到 /data/download/ */
+    public static final String OTA_HISTORY_ENC_FILE = "ota_history_enc.zip";
+    public static final String OTA_HISTORY_DEC_FILE = "ota_history.zip";
+    public static final String OTA_HISTORY_TMP_PATH = TMP_PATH + "ota_history/";
+    public static final String OTA_HISTORY_TARGET_PATH = "/data/download/";
+    public static final String[] OTA_HISTORY_FILES = {"OTA_Service.xml", "otaprop.properties"};
+    public static String USB_OTA_HISTORY_ENC_FILE_PATH = "";
 
     public static boolean SYSTEM_UPDATE_COMPLETE = false;
     public static boolean SYSTEM_UPDATE_SUCCESS = false;

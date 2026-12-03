@@ -147,19 +147,24 @@ public class UsbUpdateManager {
                 Log.e(TAGS, "Failed to calculate MD5 of decrypted file");
                 return UsbVarDefine.DECRYPTFILE_FAILED;
             }
-            /* 讀取PF檔 */
-            String expectedMd5 = mUsbUpdateMethod.readExpectedMd5(EnvVar.TMP_PATH + EnvVar.PF_FILE);
-            if (expectedMd5 == null) {
-                Log.e(TAGS, "Failed to read expected MD5 from PF.txt");
-                return UsbVarDefine.DECRYPTFILE_FAILED;
-            }
-            /* 比對兩個內容是否相同 */
-            Log.d(TAGS, "Calculated MD5: " + calcMd5);
-            Log.d(TAGS, "Expected MD5:   " + expectedMd5);
+            /* 讀取PF檔：若PF.txt不存在，為兼容舊版本則跳過此MD5檢查 */
+            String pfFilePath = EnvVar.TMP_PATH + EnvVar.PF_FILE;
+            if (!new java.io.File(pfFilePath).exists()) {
+                Log.w(TAGS, "PF.txt not found, skip plaintext MD5 verification for backward compatibility");
+            } else {
+                String expectedMd5 = mUsbUpdateMethod.readExpectedMd5(pfFilePath);
+                if (expectedMd5 == null) {
+                    Log.e(TAGS, "Failed to read expected MD5 from PF.txt");
+                    return UsbVarDefine.DECRYPTFILE_FAILED;
+                }
+                /* 比對兩個內容是否相同 */
+                Log.d(TAGS, "Calculated MD5: " + calcMd5);
+                Log.d(TAGS, "Expected MD5:   " + expectedMd5);
 
-            if (!calcMd5.equalsIgnoreCase(expectedMd5)) {
-                Log.e(TAGS, "MD5 mismatch! Decryption verification failed.");
-                return UsbVarDefine.DECRYPTFILE_FAILED;
+                if (!calcMd5.equalsIgnoreCase(expectedMd5)) {
+                    Log.e(TAGS, "MD5 mismatch! Decryption verification failed.");
+                    return UsbVarDefine.DECRYPTFILE_FAILED;
+                }
             }
 
             /* 解密系統更新包 */
@@ -181,6 +186,9 @@ public class UsbUpdateManager {
             if(rtn < 0) {
                 return UsbVarDefine.UNZIPFILE_FAILED;
             }
+
+            /* OTA歷史紀錄檔 (選配)：放在遊戲包解壓之後，確保以ota_history_enc.zip的內容為準；失敗不中斷更新 */
+            UpdateOtaHistory();
 
             /* 更新遊戲App */
             UsbVar.UpdateStatus = UsbVarDefine.UPDATEAPP;
@@ -258,6 +266,77 @@ public class UsbUpdateManager {
         }
 
         return rtn;
+    }
+
+    /*
+     * 若USB碟內有 ota_history_enc.zip：
+     *   1. 複製到 /data/tmp/ota_history/
+     *   2. 用與更新包相同的AES方式解密成 ota_history.zip
+     *   3. 解壓 (打包指令為 zip -j，檔案在zip根目錄)
+     *   4. 將 OTA_Service.xml 與 otaprop.properties 複製到 /data/download/
+     * 檔案不存在時不做任何事。回傳 0 = 成功或略過，< 0 = 失敗。
+     */
+    private int UpdateOtaHistory() {
+        String usbEncPath = EnvVar.USB_OTA_HISTORY_ENC_FILE_PATH;
+        if (usbEncPath == null || usbEncPath.equals("") || !new java.io.File(usbEncPath).isFile()) {
+            Log.d(TAGS, "ota_history_enc.zip not found, skip");
+            return 0;
+        }
+
+        Log.d(TAGS, "UpdateOtaHistory Start : " + usbEncPath);
+        try {
+            String tmpDir = EnvVar.OTA_HISTORY_TMP_PATH;
+            String encFile = tmpDir + EnvVar.OTA_HISTORY_ENC_FILE;
+            String decFile = tmpDir + EnvVar.OTA_HISTORY_DEC_FILE;
+
+            FileControl.RemoveFolder(tmpDir);
+            new java.io.File(tmpDir).mkdirs();
+
+            if (FileControl.CopyFile(usbEncPath, encFile) < 0) {
+                Log.e(TAGS, "UpdateOtaHistory : copy enc file failed");
+                return -1;
+            }
+
+            if (mUsbUpdateMethod.DecryptFile(encFile, decFile) < 0) {
+                Log.e(TAGS, "UpdateOtaHistory : decrypt failed");
+                return -2;
+            }
+
+            if (mUsbUpdateMethod.UnzipFile(decFile, tmpDir) < 0) {
+                Log.e(TAGS, "UpdateOtaHistory : unzip failed");
+                return -3;
+            }
+
+            /* 先確認兩個檔案都有解出來，才開始複製，避免只更新到其中一個 */
+            for (String name : EnvVar.OTA_HISTORY_FILES) {
+                if (!new java.io.File(tmpDir + name).isFile()) {
+                    Log.e(TAGS, "UpdateOtaHistory : " + name + " not found in " + EnvVar.OTA_HISTORY_DEC_FILE);
+                    return -4;
+                }
+            }
+
+            java.io.File targetDir = new java.io.File(EnvVar.OTA_HISTORY_TARGET_PATH);
+            if (!targetDir.isDirectory() && !targetDir.mkdirs()) {
+                Log.e(TAGS, "UpdateOtaHistory : create " + EnvVar.OTA_HISTORY_TARGET_PATH + " failed");
+                return -5;
+            }
+
+            for (String name : EnvVar.OTA_HISTORY_FILES) {
+                if (FileControl.CopyFile(tmpDir + name, EnvVar.OTA_HISTORY_TARGET_PATH + name) < 0) {
+                    Log.e(TAGS, "UpdateOtaHistory : copy " + name + " failed");
+                    return -6;
+                }
+                Log.d(TAGS, "UpdateOtaHistory : " + name + " -> " + EnvVar.OTA_HISTORY_TARGET_PATH);
+            }
+
+            Log.d(TAGS, "UpdateOtaHistory Finish");
+            return 0;
+        } catch (Exception e) {
+            Log.e(TAGS, "UpdateOtaHistory Exception", e);
+            return -7;
+        } finally {
+            FileControl.RemoveFolder(EnvVar.OTA_HISTORY_TMP_PATH);
+        }
     }
 
     static String TAGS = "## [KO] UsbUpdateManager";
